@@ -47,6 +47,16 @@ async def lifespan(app):
 
 
 app = FastAPI(title="ParcelFlow", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def no_store(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/") or request.url.path == "/":
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 stages = ["Received", "Sorted", "In transit", "Delivered"]
 
 
@@ -73,19 +83,34 @@ def login(info: Login, response: Response):
         password.encode(), info.password.encode()
     ):
         raise HTTPException(401, "Invalid login")
+    return start_session(info.role, response)
+
+
+@app.post("/api/recruiter")
+def recruiter(response: Response):
+    # No staff credentials are accepted by this endpoint.
+    return start_session("Recruiter", response)
+
+
+def start_session(role, response):
     token = secrets.token_urlsafe(32)
     with database() as run:
         run("DELETE FROM sessions WHERE expires<=?", now())
-        run("INSERT INTO sessions VALUES(?,?,?)", token, info.role, now() + 28800000)
+        run(
+            "INSERT INTO sessions VALUES(?,?,?)",
+            token,
+            role,
+            now() + (1800000 if role == "Recruiter" else 28800000),
+        )
     response.set_cookie(
         "session",
         token,
         httponly=True,
         samesite="strict",
         secure=os.getenv("SECURE_COOKIE") == "yes",
-        max_age=28800,
+        max_age=1800 if role == "Recruiter" else 28800,
     )
-    return {"role": info.role}
+    return {"role": role}
 
 
 @app.post("/api/logout")
@@ -105,7 +130,34 @@ def auth(run, session):
     return row[0]
 
 
+def public_examples():
+    """Generate an isolated read-only dataset without querying warehouse records."""
+    minute = 60000
+    anchor = now() // 3600000 * 3600000
+    cities = ["Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide", "Gold Coast"]
+    for i in range(72):
+        age = i * 110 + (i // 12) * 120
+        stage = [2, 1, 0, 3, 1, 2, 0, 3][i % 8] if i < 16 else (2 if i % 11 == 0 else 3)
+        missing = i in (4, 22)
+        history = [
+            [stages[j], anchor - minute * (age + (stage - j) * 90)]
+            for j in range(stage + 1)
+        ]
+        if missing:
+            history.append(["Missing", history[-1][1] + 15 * minute])
+        yield dict(
+            id=f"PF-{8042 - i}",
+            city=cities[i % 6],
+            kg=round(1.2 + i % 13 * 0.7, 1),
+            stage=stage,
+            missing=missing,
+            history=history,
+        )
+
+
 def snapshot(run, role):
+    if role == "Recruiter":
+        return dict(role=role, rows=list(public_examples()))
     return dict(
         role=role, rows=[json.loads(row[0]) for row in run("SELECT data FROM parcels")]
     )
@@ -131,6 +183,8 @@ def parcels(session: str = Cookie("")):
 def modify(change: Change, session: str = Cookie("")):
     with database() as run:
         role = auth(run, session)
+        if role not in ("Admin", "Operator"):
+            raise HTTPException(403, "Read-only account")
         if change.action == "create":
             if not change.city or not change.kg:
                 raise HTTPException(422, "Weight and destination required")

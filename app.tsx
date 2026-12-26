@@ -127,9 +127,12 @@ function App() {
     window.scrollTo(0, 0);
   }
   useEffect(() => {
+    let active = true;
     async function refresh() {
       try {
         let d = await api("parcels");
+        if (!active) return;
+        if (!d || d.role !== role) route(0);
         user(d?.role || "");
         set(d?.rows || []);
       } catch {
@@ -138,7 +141,10 @@ function App() {
     }
     refresh();
     let t = setInterval(refresh, 5000);
-    return () => clearInterval(t);
+    return () => {
+      active = false;
+      clearInterval(t);
+    };
   }, [role]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -262,10 +268,31 @@ function App() {
           placeholder="Password"
         />
         <button>Sign in</button>
+        <div className="recruiter">
+          <button
+            type="button"
+            className="white"
+            onClick={async () => {
+              try {
+                const d = await api("recruiter", {});
+                if (d?.role !== "Recruiter") throw Error();
+                route(0);
+                set([]);
+                user(d.role);
+              } catch {
+                warn("Recruiter access unavailable. Please retry.");
+              }
+            }}
+          >
+            Explore as recruiter <ArrowRight />
+          </button>
+          <small>Read-only access to fictional parcels for 30 minutes.</small>
+        </div>
         {err}
       </form>
     );
-  const admin = role !== "Operator";
+  const admin = role === "Admin";
+  const viewer = role === "Recruiter";
   const days = Array.from(
     { length: 7 },
     (_, i) => Math.floor((clock() + 36000000) / 86400000) - 6 + i,
@@ -385,7 +412,7 @@ function App() {
           <i>{role[0]}</i>
           <div>
             {role}
-            <small>Brisbane team</small>
+            <small>{viewer ? "Portfolio access" : "Brisbane team"}</small>
           </div>
           <button
             onClick={async () => {
@@ -395,7 +422,7 @@ function App() {
               route(0);
             }}
           >
-            <LogOut />
+            <LogOut aria-label="Sign out" />
           </button>
         </footer>
       </aside>
@@ -407,7 +434,9 @@ function App() {
           <MapPin />
           Brisbane DC <span> / </span> {nav[page]}
           <div />
-          <small>Auto-refresh · 5s</small>
+          <small>
+            {viewer ? "Read-only · Sample data" : "Auto-refresh · 5s"}
+          </small>
         </header>
         <article>
           <div className="line title">
@@ -421,19 +450,19 @@ function App() {
                 ][page]
               }
             </h1>
-            {page === 3 ? (
-              admin && (
-                <button onClick={csv}>
-                  <Download />
-                  Export CSV
-                </button>
-              )
-            ) : (
-              <button onClick={() => open("new")}>
-                <Plus />
-                New parcel
-              </button>
-            )}
+            {page === 3
+              ? admin && (
+                  <button onClick={csv}>
+                    <Download />
+                    Export CSV
+                  </button>
+                )
+              : !viewer && (
+                  <button onClick={() => open("new")}>
+                    <Plus />
+                    New parcel
+                  </button>
+                )}
           </div>
           {err && !modal && <p role="alert">{err}</p>}
           {(page === 0 || page === 3) && (
@@ -627,7 +656,7 @@ function App() {
                     <small>{stamp(t)}</small>
                   </div>
                 ))}
-                {p.stage < 3 && (
+                {!viewer && p.stage < 3 && (
                   <div className="actions">
                     {!p.missing && (
                       <button disabled={busy} onClick={() => save("advance")}>

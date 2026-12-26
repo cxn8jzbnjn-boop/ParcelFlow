@@ -81,3 +81,26 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.send(city="Perth", kg=2), 401)
         self.assertEqual(self.c.get("/health").status_code, 200)
         self.assertNotIn("localStorage.pf", self.c.get("/app.js").text)
+
+    def test_recruiter_is_isolated(self):
+        self.login()
+        self.assertEqual(self.send(city="Sydney", kg=2), 200)
+        with TestClient(app) as visitor:
+            response = visitor.post("/api/recruiter", json={"role": "Admin"})
+            self.assertEqual(response.json(), {"role": "Recruiter"})
+            data = visitor.get(self.url).json()
+            self.assertEqual(len(data["rows"]), 72)
+            self.assertNotIn(self.tracking, str(data))
+            for action in ("create", "flag", "advance"):
+                r = visitor.post(
+                    self.url,
+                    json=dict(
+                        action=action, id=self.tracking, city="Sydney", kg=4, version=1
+                    ),
+                )
+                self.assertEqual(r.status_code, 403)
+            visitor.post("/api/logout")
+            self.assertEqual(visitor.get(self.url).status_code, 401)
+        row = self.c.get(self.url).json()["rows"][0]
+        self.assertEqual(row["id"], self.tracking)
+        self.assertEqual(len(row["history"]), 1)

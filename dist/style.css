@@ -510,3 +510,24 @@ p {
     flex-wrap: wrap;
   }
 }
+.recruiter {
+  border-top: 1px solid #e3e9f1;
+  margin-top: 7px;
+  padding-top: 18px;
+}
+.recruiter button {
+  width: 100%;
+  color: #2857e2;
+  margin-bottom: 9px;
+}
+@media (max-width: 500px) {
+  header span {
+    display: none;
+  }
+  header {
+    font-size: 11px;
+  }
+  header small {
+    font-size: 9px;
+  }
+}
