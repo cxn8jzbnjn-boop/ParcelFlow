@@ -1,6 +1,6 @@
 # ParcelFlow
 
-[Open ParcelFlow](https://parcelflow-hk8l.onrender.com) · [API reference](https://parcelflow-hk8l.onrender.com/docs) · [Test runs](https://github.com/cxn8jzbnjn-boop/ParcelFlow/actions)
+[Open ParcelFlow](https://parcelflow-hk8l.onrender.com) · [API reference](https://parcelflow-hk8l.onrender.com/docs) · [Test runs](https://github.com/nixonnasrat/ParcelFlow/actions)
 
 ParcelFlow tracks parcels through a Brisbane distribution centre. Staff receive freight, check the destination lane and record each handover. The dashboard flags missing parcels and shipments that have gone more than 24 hours without an update.
 
